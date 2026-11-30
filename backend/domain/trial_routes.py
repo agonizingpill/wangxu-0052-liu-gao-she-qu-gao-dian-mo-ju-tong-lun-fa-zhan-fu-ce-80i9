@@ -28,6 +28,16 @@ def record(code:cat.Code,data:tray_samples.Tray,_user=Depends(allow("operator"))
         return tray_samples.record(conn,row,data)
 
 
+@router.get("/{code}/pieces")
+def pieces(code:cat.Code,_user=Depends(allow())):
+    """Current readings and the corrections that produced them."""
+    with transaction() as conn:
+        row=round_book.fetch(conn,code)
+        return {"round_code":code,"revision":row["revision"],
+                "pieces":tray_samples.pieces(conn,code),
+                "corrections":tray_samples.corrections(conn,code)}
+
+
 @router.post("/{code}/contamination",status_code=201)
 def void(code:cat.Code,data:round_book.BreakInput,user=Depends(allow("operator","admin"))):
     with transaction() as conn:

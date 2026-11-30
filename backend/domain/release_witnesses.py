@@ -26,17 +26,44 @@ def record(conn,row,data,actor):
     ).fetchone()
 
 
-def release(conn,row,data,actor):
-    code=row["code"]
-    proof=conn.execute("SELECT * FROM press_witnesses WHERE round_code=%s",(code,)).fetchone()
+def witness(conn,row):
+    """The one independently observed demolding that a card can be signed on."""
+    return conn.execute("SELECT * FROM press_witnesses WHERE round_code=%s",(row["code"],)).fetchone()
+
+
+def eligible(conn,row,proof):
     study=study_registry.study(conn,row["study"])
     if proof is None or not proof["clean_face"] or abs(proof["actual_seconds"]-study["release_seconds"])>2:
         raise DomainError(409,"Release needs independently witnessed clean insert and actual demolding timing")
-    if min(item["wins_probability"] for item in matched_estimation.results(conn,code))<.80:
+    if row["phase"]!="scored":
+        raise DomainError(409,"Only a currently scored round can release an insert")
+    bands=matched_estimation.results(conn,row["code"],row["revision"])
+    if not bands or min(item["wins_probability"] for item in bands)<.80:
         raise DomainError(409,"Candidate improvement is not established in every enrolled mass band")
+
+
+def release(conn,row,data,actor):
+    code=row["code"]
+    proof=witness(conn,row)
+    eligible(conn,row,proof)
     card=conn.execute(
-        "INSERT INTO insert_releases(round_code,card_ref,released_by) VALUES (%s,%s,%s) RETURNING *",
-        (code,data.card_ref,actor),
+        "INSERT INTO insert_releases(round_code,card_ref,released_by,revision,basis_revision,active) "
+        "VALUES (%s,%s,%s,%s,%s,true) RETURNING *",
+        (code,data.card_ref,actor,row["revision"],row["revision"]),
     ).fetchone()
     conn.execute("UPDATE pressing_rounds SET phase='released' WHERE code=%s",(code,))
     return card
+
+
+def active_card(conn,code):
+    return conn.execute(
+        "SELECT * FROM insert_releases WHERE round_code=%s AND active",(code,)
+    ).fetchone()
+
+
+def cards(conn,code):
+    """Every card ever issued, newest first; inactive cards keep their basis."""
+    return conn.execute(
+        "SELECT * FROM insert_releases WHERE round_code=%s ORDER BY id DESC",(code,)
+    ).fetchall()
+

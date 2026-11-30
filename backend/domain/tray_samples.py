@@ -47,3 +47,17 @@ def counts(conn,code):
         "SELECT band,arm,count(*) AS total,count(*) FILTER (WHERE stuck) AS stuck "
         "FROM trial_pieces WHERE round_code=%s GROUP BY band,arm ORDER BY band,arm",(code,),
     ).fetchall()
+
+
+def pieces(conn,code):
+    return conn.execute(
+        "SELECT ref,round_code,study,band,arm,mold,mass_g,stuck FROM trial_pieces "
+        "WHERE round_code=%s ORDER BY ref",(code,),
+    ).fetchall()
+
+
+def corrections(conn,code):
+    return conn.execute(
+        "SELECT id,piece_ref,previous_stuck,stuck,note,idempotency_key,corrected_by,"
+        "corrected_at,revision,job_id FROM piece_corrections WHERE round_code=%s ORDER BY id",(code,),
+    ).fetchall()
